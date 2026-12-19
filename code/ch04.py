@@ -1,8 +1,8 @@
 """Chapter 4. Learning from experience.
 Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 4 and draws Figures 4.1 to 4.3.
-Data: Open Power System Data, time series 2020-10-06, DE_LU day-ahead prices (run code/get_data.py first).
+Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Tabular Monte Carlo, SARSA, Q-learning and 6-step Q-learning on the 288-state battery table
-(level, hour, rank of the hour's price within its day in 4 bins), 50,000 random 2019 days per run, 3 seeds,
+(level, hour, rank of the hour's price within its day in 4 bins), 50,000 random 2024 days per run, 3 seeds,
 each with a constant step and with a decaying (averaging) step.
 The learning code is the reference implementation of spec_numbers.py (same random draws, same results);
 rewards are looked up from a precomputed table instead of calling step_reward each step.
@@ -23,17 +23,17 @@ import battery as B  # noqa: E402
 T0 = time.time()
 IMG = os.path.join(ROOT, "images")
 apply()
-p = B.load_prices(2019)
-p20 = B.load_prices(2020)
+p = B.load_prices(2024)
+p25 = B.load_prices(2025)
 opt, per_day = B.daily_optimum(p)
-opt20, _ = B.daily_optimum(p20)
-clock = B.fixed_schedule((3, 4), (18, 19))
-cl19, _ = B.evaluate(clock, p)
-cl20, _ = B.evaluate(clock, p20)
-print(f"yardsticks: optimum 2019 {opt:,.2f}, 2020 Jan-Sep {opt20:,.2f}; clock 2019 {cl19:,.2f}, 2020 {cl20:,.2f}")
+opt25, _ = B.daily_optimum(p25)
+clock = B.fixed_schedule((12, 13), (18, 19))
+cl24, _ = B.evaluate(clock, p)
+cl25, _ = B.evaluate(clock, p25)
+print(f"yardsticks: optimum 2024 {opt:,.2f}, 2025 Jan-Sep {opt25:,.2f}; clock 2024 {cl24:,.2f}, 2025 {cl25:,.2f}")
 NB = 4
 BINS = B.day_rank_bins(p, NB)
-BINS20 = B.day_rank_bins(p20, NB)
+BINS25 = B.day_rank_bins(p25, NB)
 
 
 def tables(prices):
@@ -49,19 +49,20 @@ def tables(prices):
 
 
 RT, L2 = tables(p)
-RT20, _ = tables(p20)
+RT25, _ = tables(p25)
 
 # ---------------------------------------------------------------- 4.1 the tabular state
-d = int((pd.Timestamp("2019-08-19") - pd.Timestamp("2019-01-01")).days)
+d = int((pd.Timestamp("2024-08-20") - pd.Timestamp("2024-01-01")).days)
 day = p[24 * d:24 * (d + 1)]
-rank = int(np.argsort(np.argsort(day, kind="stable"), kind="stable")[1])
+rank = int(np.argsort(np.argsort(day, kind="stable"), kind="stable")[12])
 print(f"4.1 states: 3 levels x 24 hours x {NB} bins = {3*24*NB}; Q table entries {3*24*NB*3}")
-print(f"  19 Aug 2019 01:00: price {day[1]:.2f}, rank in day {rank} (0 = cheapest), bin {BINS[24*d+1]}; "
-      f"19:00 price {day[19]:.2f} bin {BINS[24*d+19]}")
+print(f"  20 Aug 2024 12:00: price {day[12]:.2f}, rank in day {rank} (0 = cheapest), bin {BINS[24*d+12]}; "
+      f"18:00 price {day[18]:.2f} bin {BINS[24*d+18]}")
 env = B.BatteryEnv(p, obs="tabular", bins="day", n_bins=NB)
 o, _ = env.reset(options={"day": d})
-o, *_ = env.step(1)
-print(f"  BatteryEnv index at 01:00, empty: (0*24 + 1)*4 + {BINS[24*d+1]} = {o}")
+for _ in range(12):
+    o, *_ = env.step(1)
+print(f"  BatteryEnv index at 12:00, empty: (0*24 + 12)*4 + {BINS[24*d+12]} = {o}")
 
 # ---------------------------------------------------------------- 4.2-4.4 hand examples on the 4-hour toy
 toy = B.ToyBattery()
@@ -134,7 +135,7 @@ def learn(method, eps_n=50000, alpha=0.05, eps=0.3, seed=0, eps_end=None, n=6, c
     eps_end: if given, epsilon falls linearly from eps to eps_end over the run (an epsilon schedule).
     Same random draws and arithmetic as spec_numbers.learn; Q is held in Python lists for speed,
     state index (level * 24 + hour) * NB + bin, as in BatteryEnv.
-    Returns Q and visit counts N as arrays of shape (3, 24, NB, 3), and [(episode, greedy 2019 profit)]."""
+    Returns Q and visit counts N as arrays of shape (3, 24, NB, 3), and [(episode, greedy 2024 profit)]."""
     rng = np.random.default_rng(seed)
     nS = 3 * 24 * NB
     Q = [[0.0, 0.0, 0.0] for _ in range(nS)]
@@ -148,7 +149,7 @@ def learn(method, eps_n=50000, alpha=0.05, eps=0.3, seed=0, eps_end=None, n=6, c
         return alpha if power is None else k ** -power
     for ep in range(eps_n):
         e = eps if eps_end is None else eps + (eps_end - eps) * ep / (eps_n - 1)
-        dd = rng.integers(365)
+        dd = rng.integers(B.ND_TRAIN)
         lvl, traj = 0, []
         s = BINL[dd * 24]
         a = rng.integers(3) if rng.random() < e else _amax(Q[s])
@@ -196,31 +197,31 @@ NAMES = {"mc": "Monte Carlo", "nq": "6-step Q-learning", "q": "Q-learning", "sar
 
 
 def train(tag, method, seeds=SEEDS, **kw):
-    """Train one setting on every seed; store Q, visit counts, curve and greedy profit on 2019 and 2020."""
+    """Train one setting on every seed; store Q, visit counts, curve and greedy profit on 2024 and 2025."""
     for sd in seeds:
         Q, N, curve = learn(method, seed=sd, **kw)
-        runs[(tag, sd)] = (Q, N, curve, greedy_profit(Q), greedy_profit(Q, RT20, BINS20))
+        runs[(tag, sd)] = (Q, N, curve, greedy_profit(Q), greedy_profit(Q, RT25, BINS25))
 
 
 def summary(tag, label=None):
-    a19 = np.array([runs[(tag, sd)][3] for sd in SEEDS])
-    a20 = np.array([runs[(tag, sd)][4] for sd in SEEDS])
-    print(f"  {label or tag:22s} 2019 mean {a19.mean():7,.0f} ({a19.mean()/opt:.1%}), range {a19.min():,.0f} to "
-          f"{a19.max():,.0f} ({a19.min()/opt:.1%} to {a19.max()/opt:.1%}); 2020 mean {a20.mean():7,.0f} "
-          f"({a20.mean()/opt20:.1%}), range {a20.min():,.0f} to {a20.max():,.0f}")
-    return a19, a20
+    a24 = np.array([runs[(tag, sd)][3] for sd in SEEDS])
+    a25 = np.array([runs[(tag, sd)][4] for sd in SEEDS])
+    print(f"  {label or tag:22s} 2024 mean {a24.mean():7,.0f} ({a24.mean()/opt:.1%}), range {a24.min():,.0f} to "
+          f"{a24.max():,.0f} ({a24.min()/opt:.1%} to {a24.max()/opt:.1%}); 2025 mean {a25.mean():7,.0f} "
+          f"({a25.mean()/opt25:.1%}), range {a25.min():,.0f} to {a25.max():,.0f}")
+    return a24, a25
 
 
-print("4.5 textbook settings: 50,000 random 2019 days, eps 0.3, gamma 1; Monte Carlo step 1/N, TD methods alpha 0.05")
-print(f"  50,000 days = {50000/365:.0f} passes over the 365 days of 2019")
+print("4.5 textbook settings: 50,000 random 2024 days, eps 0.3, gamma 1; Monte Carlo step 1/N, TD methods alpha 0.05")
+print(f"  50,000 days = {50000/B.ND_TRAIN:.0f} passes over the 366 days of 2024")
 for m in ("mc", "q", "sarsa"):
     train(m, m, ckpt=2500 if m in ("mc", "q") else 0)
     for sd in SEEDS:
-        g19, g20 = runs[(m, sd)][3:5]
-        print(f"  {m:5s} seed {sd}: 2019 {g19:9,.0f} ({g19/opt:.1%})  2020 {g20:9,.0f} ({g20/opt20:.1%})")
+        g24, g25 = runs[(m, sd)][3:5]
+        print(f"  {m:5s} seed {sd}: 2024 {g24:9,.0f} ({g24/opt:.1%})  2025 {g25:9,.0f} ({g25/opt25:.1%})")
 for m in ("mc", "q", "sarsa"):
     summary(m)
-print(f"  clock rule share: 2019 {cl19/opt:.1%}, 2020 {cl20/opt20:.1%}")
+print(f"  clock rule share: 2024 {cl24/opt:.1%}, 2025 {cl25/opt25:.1%}")
 for m in ("mc", "q"):
     for sd in SEEDS:
         c = runs[(m, sd)][2]
@@ -228,20 +229,20 @@ for m in ("mc", "q"):
 
 # ---------------------------------------------------------------- 4.6 two causes: the step size and the bootstrap
 # exact continuation values V_d[h, level] for every day, grouped by the tabular state they fall into
-Vday = np.stack([B.dp_optimum(p[24 * k:24 * (k + 1)])[2] for k in range(365)])   # (365, 25, 3)
+Vday = np.stack([B.dp_optimum(p[24 * k:24 * (k + 1)])[2] for k in range(B.ND_TRAIN)])   # (ND, 25, 3)
 spreads, means = [], []
 for h in range(24):
     for b in range(NB):
-        idx = [k for k in range(365) if BINS[24 * k + h] == b]
+        idx = [k for k in range(B.ND_TRAIN) if BINS[24 * k + h] == b]
         if len(idx) < 2:
             continue
         for lv in range(3):
             v = Vday[idx, h, lv]
             spreads.append(v.std()); means.append(v.mean())
-print(f"4.6 exact value of the same tabular state across 2019 days: mean sd {np.mean(spreads):.1f} EUR "
+print(f"4.6 exact value of the same tabular state across 2024 days: mean sd {np.mean(spreads):.1f} EUR "
       f"vs mean value {np.mean(means):.1f}")
 h, b, lv = 15, 0, 1
-idx = [k for k in range(365) if BINS[24 * k + h] == b]
+idx = [k for k in range(B.ND_TRAIN) if BINS[24 * k + h] == b]
 v = Vday[idx, h, lv]
 print(f"  example state (5 MWh, 15:00, cheapest quarter of the day): {len(idx)} days; exact value "
       f"min {v.min():.2f}, median {np.median(v):.2f}, max {v.max():.2f}")
@@ -269,9 +270,9 @@ summary("q_a100k", "Q-learning N^-0.7, 100,000 days")
 # predicted start value vs what the greedy policy really earns per day
 for tag in ("mc", "q_a"):
     Q = runs[(tag, 0)][0]
-    pred = np.mean([Q[0, 0, BINS[24 * k]].max() for k in range(365)])
+    pred = np.mean([Q[0, 0, BINS[24 * k]].max() for k in range(B.ND_TRAIN)])
     print(f"  {tag:5s} seed 0: predicted value of an empty battery at 00:00 {pred:7.2f} per day; greedy policy earns "
-          f"{runs[(tag, 0)][3]/365:6.2f} per day; exact optimum {opt/365:.2f}")
+          f"{runs[(tag, 0)][3]/B.ND_TRAIN:6.2f} per day; exact optimum {opt/B.ND_TRAIN:.2f}")
 # greedy actions per hour at level 5
 for tag in ("mc", "q_a"):
     acts = runs[(tag, 0)][0][1].argmax(-1)   # (24, NB)
@@ -281,7 +282,7 @@ for tag in ("mc", "q_a"):
 
 # how often does the optimum itself sit at full charge?
 lv_opt = []
-for k in range(365):
+for k in range(B.ND_TRAIN):
     _, acts_, _ = B.dp_optimum(p[24 * k:24 * (k + 1)])
     lv = 0
     for a in acts_:
@@ -301,7 +302,7 @@ for tag, label in (("q", "Q-learning eps 0.3"), ("q01", "Q-learning eps 0.1"), (
     summary(tag, label)
     Nn = runs[(tag, 0)][1]
     print(f"      seed 0: share of training steps at 10 MWh {Nn[2].sum() / Nn.sum():.1%}; "
-          f"2019 per seed {[round(runs[(tag, sd)][3]) for sd in SEEDS]}")
+          f"2024 per seed {[round(runs[(tag, sd)][3]) for sd in SEEDS]}")
 print(f"  with eps 0.1 and a greedy policy that holds, a random charge has chance 0.1 x 1/3 per hour; two in a "
       f"row (0.1 x 1/3)^2 = {(0.1/3)**2:.4f}")
 
@@ -317,12 +318,12 @@ for sd in SEEDS:
     c = np.array(runs[("q_a", sd)][2])
     ax.plot(c[:, 0] / 1000, c[:, 1] / 1000, color=INK, lw=1.4, ls=":", label="Q-learning, averaging step" if sd == 0 else None)
 ax.axhline(opt / 1000, color=GREEN, ls="--", lw=1.5, label=f"exact optimum €{opt/1000:.1f}k")
-ax.axhline(cl19 / 1000, color=GREY, ls="--", lw=1.5, label=f"clock rule €{cl19/1000:.1f}k")
-ax.set_xlabel("Training days (thousands)"); ax.set_ylabel("Greedy policy profit on 2019 (thousand EUR)")
+ax.axhline(cl24 / 1000, color=GREY, ls="--", lw=1.5, label=f"clock rule €{cl24/1000:.1f}k")
+ax.set_xlabel("Training days (thousands)"); ax.set_ylabel("Greedy policy profit on 2024 (thousand EUR)")
 ax.legend(loc="upper right", ncol=2, fontsize=8.5)
-ax.set_ylim(-5, 68)
+ax.set_ylim(0, opt / 1000 * 1.05)
 finish(fig, ax, "A constant step swings; an averaging step settles",
-       "Greedy profit on all 365 days of 2019 every 2,500 training days; 3 seeds each",
+       "Greedy profit on all 366 days of 2024 every 2,500 training days; 3 seeds each",
        os.path.join(IMG, "ch04_fig_01.png"))
 for sd in SEEDS:
     c = np.array(runs[("q_a", sd)][2])[:, 1]
@@ -342,12 +343,12 @@ for j, (col, lab) in enumerate(((ORANGE, "constant step α = 0.05"), (BLUE, "ave
     ax.bar(x + (j - 0.5) * w, sh.mean(1), w, color=col, label=lab)
     ax.errorbar(x + (j - 0.5) * w, sh.mean(1), yerr=[sh.mean(1) - sh.min(1), sh.max(1) - sh.mean(1)], fmt="none",
                 ecolor=INK, capsize=3, lw=1)
-ax.axhline(cl19 / opt * 100, color=GREY, ls="--", lw=1.5, label="clock rule")
+ax.axhline(cl24 / opt * 100, color=GREY, ls="--", lw=1.5, label="clock rule")
 ax.set_xticks(x); ax.set_xticklabels([o[0] for o in order])
-ax.set_ylabel("Share of the 2019 optimum (%)"); ax.set_ylim(0, 100)
+ax.set_ylabel("Share of the 2024 optimum (%)"); ax.set_ylim(0, 100)
 ax.legend(loc="upper right")
 finish(fig, ax, "The step rule sets the spread, the bootstrap sets the level",
-       "Mean of 3 seeds (bars) and range (whiskers); 100% = exact optimum for 2019",
+       "Mean of 3 seeds (bars) and range (whiskers); 100% = exact optimum for 2024",
        os.path.join(IMG, "ch04_fig_02.png"))
 
 # Figure 4.3 greedy action heatmaps at 5 MWh

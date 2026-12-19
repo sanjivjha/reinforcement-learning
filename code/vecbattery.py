@@ -10,7 +10,7 @@ Contents
   VecDays.obs(days, h, soc)       (n, 6) float32 features, as BatteryEnv._obs
   VecDays.step(days, h, soc, u)   rewards (EUR) and new charge levels for arrays of days and actions u in [-1, 1]
   run_policy(vd, act_fn)          run a deterministic policy on every day at once; total EUR and per-day EUR
-  yardsticks()                    exact optimum and clock rule for 2019 and 2020 Jan-Sep
+  yardsticks()                    exact optimum and clock rule for 2024 and 2025 Jan-Sep
   iqm(x), bootstrap_ci(x)         interquartile mean and a percentile bootstrap interval
 """
 import os
@@ -67,10 +67,10 @@ def run_policy(vd, act_fn):
 
 def yardsticks():
     out = {}
-    for yr in (2019, 2020):
+    for yr in (2024, 2025):
         p = B.load_prices(yr)
         out[yr] = dict(opt=B.daily_optimum(p)[0],
-                       clock=B.evaluate(B.fixed_schedule((3, 4), (18, 19)), p)[0])
+                       clock=B.evaluate(B.fixed_schedule((12, 13), (18, 19)), p)[0])
     return out
 
 
@@ -108,6 +108,6 @@ def check_against_env(prices, day=230):
 
 
 if __name__ == "__main__":
-    p = B.load_prices(2019)
+    p = B.load_prices(2024)
     print("matches BatteryEnv:", check_against_env(p))
     print(yardsticks())

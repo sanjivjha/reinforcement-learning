@@ -29,13 +29,13 @@ def tables(prices):
     return R, L2
 
 
-P19 = B.load_prices(2019)
-R19, L19 = tables(P19)
-BINS19 = B.day_rank_bins(P19, NB)
+P24 = B.load_prices(2024)
+R24, L24 = tables(P24)
+BINS24 = B.day_rank_bins(P24, NB)
 
 
-def learn(method, eps_n=50000, alpha=0.05, eps=0.3, seed=0, prices_tables=(R19, L19, BINS19)):
-    """Monte Carlo ('mc', every-visit, step 1/N), Q-learning ('q') or SARSA ('sarsa') on random 2019 days."""
+def learn(method, eps_n=50000, alpha=0.05, eps=0.3, seed=0, prices_tables=(R24, L24, BINS24)):
+    """Monte Carlo ('mc', every-visit, step 1/N), Q-learning ('q') or SARSA ('sarsa') on random 2024 days."""
     Rt, Lt, bins = prices_tables
     Rl, Ll, bl = Rt.tolist(), Lt.tolist(), bins.tolist()
     n_days = len(bins) // 24

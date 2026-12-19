@@ -1,6 +1,6 @@
 """Chapter 8. RL in practice.
 Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 8 and draws Figures 8.1 to 8.3.
-Data: Open Power System Data, time series 2020-10-06, DE_LU day-ahead prices (run code/get_data.py first).
+Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 3 minutes on a 2-core laptop CPU. Reads code/out/ch05..ch07_results.json if present
 (written by ch05.py to ch07.py) to place the three-seed deep agents on Figures 8.1 and 8.3."""
 import os
@@ -21,15 +21,15 @@ IMG = os.path.join(ROOT, "images")
 OUT = os.path.join(ROOT, "code", "out")
 apply()
 T0 = time.time()
-P19, P20 = B.load_prices(2019), B.load_prices(2020)
+P24, P25 = B.load_prices(2024), B.load_prices(2025)
 t = time.time()
-OPT19, per_day19 = B.daily_optimum(P19)
+OPT24, per_day24 = B.daily_optimum(P24)
 t_opt = time.time() - t
-OPT20, per_day20 = B.daily_optimum(P20)
-CLK19 = B.evaluate(B.fixed_schedule((3, 4), (18, 19)), P19)[0]
-CLK20 = B.evaluate(B.fixed_schedule((3, 4), (18, 19)), P20)[0]
-print(f"exact optimum 2019 {OPT19:,.2f} EUR (365 daily dynamic programs in {t_opt:.2f} s), 2020 {OPT20:,.2f}; "
-      f"clock rule {CLK19:,.2f} / {CLK20:,.2f}")
+OPT25, per_day25 = B.daily_optimum(P25)
+CLK24 = B.evaluate(B.fixed_schedule((12, 13), (18, 19)), P24)[0]
+CLK25 = B.evaluate(B.fixed_schedule((12, 13), (18, 19)), P25)[0]
+print(f"exact optimum 2024 {OPT24:,.2f} EUR (366 daily dynamic programs in {t_opt:.2f} s), 2025 {OPT25:,.2f}; "
+      f"clock rule {CLK24:,.2f} / {CLK25:,.2f}")
 
 # ---------------------------------------------------------------- 8.1 reward design: three rewards, one battery
 
@@ -58,7 +58,7 @@ def plan_day(prices, train_reward):
     return acts
 
 
-def year_under(train_reward, prices=P19):
+def year_under(train_reward, prices=P24):
     money, trained, cycles = 0.0, 0.0, 0
     for d in range(len(prices) // 24):
         day = prices[24 * d:24 * (d + 1)]
@@ -81,8 +81,8 @@ def sold_mwh(p, lvl, a, l2, h):               # a throughput target: MWh deliver
     return B.ETA * B.STEP * (lvl - l2) if l2 < lvl else 0.0
 
 
-def reserve_bonus(p, lvl, a, l2, h):          # "keep energy in reserve": EUR 2 per MWh stored after each hour
-    return profit(p, lvl, a, l2, h) + 2.0 * l2 * B.STEP
+def reserve_bonus(p, lvl, a, l2, h):          # "keep energy in reserve": EUR 10 per MWh stored after each hour
+    return profit(p, lvl, a, l2, h) + 10.0 * l2 * B.STEP
 
 
 K = 20.0                                      # potential: EUR 20 per MWh stored; terminal potential 0
@@ -93,9 +93,9 @@ def potential_shaped(p, lvl, a, l2, h):
     return profit(p, lvl, a, l2, h) + phi_next - K * lvl * B.STEP
 
 
-print("\n8.1 the same exact planner under four training rewards (2019, real money in EUR)")
+print("\n8.1 the same exact planner under four training rewards (2024, real money in EUR)")
 for name, fn in (("profit (the true reward)", profit), ("MWh sold (throughput target)", sold_mwh),
-                 ("profit + EUR 2 per stored MWh per hour", reserve_bonus),
+                 ("profit + EUR 10 per stored MWh per hour", reserve_bonus),
                  ("profit + potential-based shaping, EUR 20/MWh", potential_shaped)):
     m, tr, cyc = year_under(fn)
     print(f"  {name:44s} real money {m:>12,.2f}  training reward {tr:>12,.2f}  (bonus part {tr - m:>12,.2f})  "
@@ -109,7 +109,7 @@ jobs = [(m, s) for m in ("mc", "q", "sarsa") for s in SEEDS]
 def tab_job(j):
     m, s = j
     Q = TB.learn(m, seed=s)
-    return TB.greedy_profit(Q, P19), TB.greedy_profit(Q, P20)
+    return TB.greedy_profit(Q, P24), TB.greedy_profit(Q, P25)
 
 
 import multiprocessing as mp  # noqa: E402
@@ -120,17 +120,17 @@ print(f"\n8.2 tabular agents of Chapter 4, 10 seeds each (50,000 random-day epis
       f"{len(jobs)} runs in {time.time() - t:.0f} s")
 res = {}
 for i, m in enumerate(("mc", "q", "sarsa")):
-    y19 = np.array([x[0] for x in tab[10 * i:10 * i + 10]]) / OPT19
-    y20 = np.array([x[1] for x in tab[10 * i:10 * i + 10]]) / OPT20
-    res[m] = (y19, y20)
-    lo, hi = VB.bootstrap_ci(y19, VB.iqm)
-    lo3, hi3 = VB.bootstrap_ci(y19[:3], np.mean)
-    lo10, hi10 = VB.bootstrap_ci(y19, np.mean)
-    print(f"  {m:5s} 2019 share of optimum per seed {np.round(y19 * 100, 1).tolist()}")
-    print(f"        mean {y19.mean():.1%} [95% CI {lo10:.1%}, {hi10:.1%}], median {np.median(y19):.1%}, "
-          f"IQM {VB.iqm(y19):.1%} [{lo:.1%}, {hi:.1%}], min {y19.min():.1%}, max {y19.max():.1%}; "
-          f"seeds 0-2 only: mean {y19[:3].mean():.1%} [{lo3:.1%}, {hi3:.1%}]")
-    print(f"        2020: mean {y20.mean():.1%}, IQM {VB.iqm(y20):.1%} {VB.bootstrap_ci(y20, VB.iqm)}")
+    y24 = np.array([x[0] for x in tab[10 * i:10 * i + 10]]) / OPT24
+    y25 = np.array([x[1] for x in tab[10 * i:10 * i + 10]]) / OPT25
+    res[m] = (y24, y25)
+    lo, hi = VB.bootstrap_ci(y24, VB.iqm)
+    lo3, hi3 = VB.bootstrap_ci(y24[:3], np.mean)
+    lo10, hi10 = VB.bootstrap_ci(y24, np.mean)
+    print(f"  {m:5s} 2024 share of optimum per seed {np.round(y24 * 100, 1).tolist()}")
+    print(f"        mean {y24.mean():.1%} [95% CI {lo10:.1%}, {hi10:.1%}], median {np.median(y24):.1%}, "
+          f"IQM {VB.iqm(y24):.1%} [{lo:.1%}, {hi:.1%}], min {y24.min():.1%}, max {y24.max():.1%}; "
+          f"seeds 0-2 only: mean {y24[:3].mean():.1%} [{lo3:.1%}, {hi3:.1%}]")
+    print(f"        2025: mean {y25.mean():.1%}, IQM {VB.iqm(y25):.1%} {VB.bootstrap_ci(y25, VB.iqm)}")
 diff = res["mc"][0][:, None] - res["q"][0][None, :]
 print(f"  P(a random MC seed beats a random Q-learning seed) = {(diff > 0).mean():.2f}")
 for tau in (0.3, 0.5, 0.6):
@@ -144,16 +144,16 @@ ppo_runs = AG.run_many([("train_ppo", dict(seed=s, **kw)) for kw in ppo_cfg.valu
 print(f"  PPO of section 7.4, 10 seeds at each batch size: {len(ppo_runs)} runs in {time.time() - t:.0f} s")
 ppo = {}
 for i, name in enumerate(ppo_cfg):
-    y19 = np.array([x["y2019"] for x in ppo_runs[10 * i:10 * i + 10]]) / OPT19
-    y20 = np.array([x["y2020"] for x in ppo_runs[10 * i:10 * i + 10]]) / OPT20
-    ppo[name] = (y19, y20)
-    lo, hi = VB.bootstrap_ci(y19, VB.iqm)
-    lo10, hi10 = VB.bootstrap_ci(y19, np.mean)
-    print(f"  {name} per iteration, 2019 share of optimum per seed {np.round(y19 * 100, 1).tolist()}")
-    print(f"        mean {y19.mean():.1%} [95% CI {lo10:.1%}, {hi10:.1%}], IQM {VB.iqm(y19):.1%} [{lo:.1%}, {hi:.1%}], "
-          f"min {y19.min():.1%}, max {y19.max():.1%}; runs at zero {int((y19 <= 0).sum())}, below 50% {int((y19 < 0.5).sum())}; "
-          f"seeds 0-2 only: mean {y19[:3].mean():.1%}")
-    print(f"        2020: mean {y20.mean():.1%}, IQM {VB.iqm(y20):.1%}, min {y20.min():.1%}, max {y20.max():.1%}")
+    y24 = np.array([x["y2024"] for x in ppo_runs[10 * i:10 * i + 10]]) / OPT24
+    y25 = np.array([x["y2025"] for x in ppo_runs[10 * i:10 * i + 10]]) / OPT25
+    ppo[name] = (y24, y25)
+    lo, hi = VB.bootstrap_ci(y24, VB.iqm)
+    lo10, hi10 = VB.bootstrap_ci(y24, np.mean)
+    print(f"  {name} per iteration, 2024 share of optimum per seed {np.round(y24 * 100, 1).tolist()}")
+    print(f"        mean {y24.mean():.1%} [95% CI {lo10:.1%}, {hi10:.1%}], IQM {VB.iqm(y24):.1%} [{lo:.1%}, {hi:.1%}], "
+          f"min {y24.min():.1%}, max {y24.max():.1%}; runs at zero {int((y24 <= 0).sum())}, below 50% {int((y24 < 0.5).sum())}; "
+          f"seeds 0-2 only: mean {y24[:3].mean():.1%}")
+    print(f"        2025: mean {y25.mean():.1%}, IQM {VB.iqm(y25):.1%}, min {y25.min():.1%}, max {y25.max():.1%}")
 
 deep = {}
 for ch in ("ch05", "ch06", "ch07"):
@@ -168,7 +168,7 @@ rows = [("MC (tabular)", res["mc"][0]), ("Q-learning (tabular)", res["q"][0]), (
 N10 = len(rows)
 for lab, key in pick.items():
     if key in deep:
-        rows.append((f"{lab} (3 seeds)", np.array(deep[key]["y2019"]) / OPT19))
+        rows.append((f"{lab} (3 seeds)", np.array(deep[key]["y2024"]) / OPT24))
 for k, (lab, y) in enumerate(rows):
     m_ = VB.iqm(y) if len(y) >= 4 else float(np.mean(y))
     lo, hi = VB.bootstrap_ci(y, VB.iqm if len(y) >= 4 else np.mean)
@@ -177,31 +177,31 @@ for k, (lab, y) in enumerate(rows):
     ax.plot(m_ * 100, k, "o", color=c)
     ax.plot(y * 100, np.full(len(y), k) + 0.22, "|", color=GREY, ms=7)
     print(f"  fig 8.1 row {lab}: {'IQM' if len(y) >= 4 else 'mean'} {m_:.1%} [{lo:.1%}, {hi:.1%}]")
-ax.axvline(CLK19 / OPT19 * 100, color=GREY, ls=":", lw=1); ax.text(CLK19 / OPT19 * 100 + 0.5, -0.75, "clock rule", fontsize=9, color=GREY)
+ax.axvline(CLK24 / OPT24 * 100, color=GREY, ls=":", lw=1); ax.text(CLK24 / OPT24 * 100 + 0.5, -0.75, "clock rule", fontsize=9, color=GREY)
 ax.set_yticks(range(len(rows))); ax.set_yticklabels([r_[0] for r_ in rows], fontsize=9)
-ax.invert_yaxis(); ax.set_xlabel("profit on 2019, % of the exact optimum"); ax.set_xlim(-5, 100)
+ax.invert_yaxis(); ax.set_xlabel("profit on 2024, % of the exact optimum"); ax.set_xlim(-5, 100)
 ax.grid(axis="y", visible=False)
 finish(fig, ax, "Ten seeds give an interval you can act on; three seeds rarely do",
        "Blue: 10 seeds (IQM); orange: 3 seeds (mean); bar: 95% interval",
        os.path.join(IMG, "ch08_fig_01.png"))
 
 # ---------------------------------------------------------------- 8.3 offline RL on logged data
-CLOCK_ACT = {3: 0, 4: 0, 18: 2, 19: 2}
+CLOCK_ACT = {12: 0, 13: 0, 18: 2, 19: 2}
 
 
 def log_year(eps_b, seed):
-    """One year of logs: the clock rule with a share eps_b of random actions, every 2019 day once."""
+    """One year of logs: the clock rule with a share eps_b of random actions, every 2024 day once."""
     rng = np.random.default_rng(seed)
     rows = []
-    for d in range(365):
+    for d in range(B.ND_TRAIN):
         lvl = 0
         for h in range(24):
             t_ = 24 * d + h
             a = CLOCK_ACT.get(h, 1)
             if rng.random() < eps_b:
                 a = int(rng.integers(3))
-            l2 = TB.L19[t_, lvl, a]
-            rows.append((lvl, h, TB.BINS19[t_], a, TB.R19[t_, lvl, a], l2, TB.BINS19[t_ + 1] if h < 23 else 0, h == 23))
+            l2 = TB.L24[t_, lvl, a]
+            rows.append((lvl, h, TB.BINS24[t_], a, TB.R24[t_, lvl, a], l2, TB.BINS24[t_ + 1] if h < 23 else 0, h == 23))
             lvl = l2
     return np.array(rows, float)
 
@@ -226,14 +226,14 @@ def offline_q(D, beta=0.0, sweeps=24):
 
 
 def predicted(Q):
-    return float(sum(Q[0, 0, TB.BINS19[24 * d]].max() for d in range(365)))
+    return float(sum(Q[0, 0, TB.BINS24[24 * d]].max() for d in range(B.ND_TRAIN)))
 
 
-BETA = 100.0
-print(f"\n8.3 offline RL: logs = clock rule with random actions, one pass over the 365 days of 2019 (8,760 rows); "
+BETA = 300.0
+print(f"\n8.3 offline RL: logs = clock rule with random actions, one pass over the 366 days of 2024 (8,784 rows); "
       f"conservative beta = EUR {BETA:.0f}")
 cover = (0.05, 0.1, 0.2, 0.5, 1.0)
-off = {k: [] for k in ("behavior", "naive_pred", "cons_pred", "naive_19", "naive_20", "cons_19", "cons_20", "seen")}
+off = {k: [] for k in ("behavior", "naive_pred", "cons_pred", "naive_24", "naive_25", "cons_24", "cons_25", "seen")}
 for eb in cover:
     rows = {k: [] for k in off}
     for sd in range(3):
@@ -242,27 +242,27 @@ for eb in cover:
         Qc, _ = offline_q(D, beta=BETA)
         rows["behavior"].append(D[:, 4].sum()); rows["seen"].append(seen)
         rows["naive_pred"].append(predicted(Qn)); rows["cons_pred"].append(predicted(Qc))
-        rows["naive_19"].append(TB.greedy_profit(Qn, P19)); rows["naive_20"].append(TB.greedy_profit(Qn, P20))
-        rows["cons_19"].append(TB.greedy_profit(Qc, P19)); rows["cons_20"].append(TB.greedy_profit(Qc, P20))
+        rows["naive_24"].append(TB.greedy_profit(Qn, P24)); rows["naive_25"].append(TB.greedy_profit(Qn, P25))
+        rows["cons_24"].append(TB.greedy_profit(Qc, P24)); rows["cons_25"].append(TB.greedy_profit(Qc, P25))
     for k in off:
         off[k].append(float(np.mean(rows[k])))
     print(f"  random share {eb:.0%}: (state, action) pairs logged {np.mean(rows['seen']):.0%}; logged profit "
-          f"{np.mean(rows['behavior']):,.0f}; naive predicts {np.mean(rows['naive_pred']):,.0f}, earns 2019 "
-          f"{np.mean(rows['naive_19']):,.0f} (seeds {[round(x) for x in rows['naive_19']]}), 2020 {np.mean(rows['naive_20']):,.0f}; "
-          f"conservative earns 2019 {np.mean(rows['cons_19']):,.0f} (seeds {[round(x) for x in rows['cons_19']]}), "
-          f"2020 {np.mean(rows['cons_20']):,.0f}; conservative predicts {np.mean(rows['cons_pred']):,.0f}")
+          f"{np.mean(rows['behavior']):,.0f}; naive predicts {np.mean(rows['naive_pred']):,.0f}, earns 2024 "
+          f"{np.mean(rows['naive_24']):,.0f} (seeds {[round(x) for x in rows['naive_24']]}), 2025 {np.mean(rows['naive_25']):,.0f}; "
+          f"conservative earns 2024 {np.mean(rows['cons_24']):,.0f} (seeds {[round(x) for x in rows['cons_24']]}), "
+          f"2025 {np.mean(rows['cons_25']):,.0f}; conservative predicts {np.mean(rows['cons_pred']):,.0f}")
 fig, ax = new_fig()
 xx = np.arange(len(cover))
 ax.plot(xx, np.array(off["naive_pred"]) / 1000, color=ORANGE, marker="o", ls="--", label="naive: value it predicts")
-ax.plot(xx, np.array(off["naive_19"]) / 1000, color=ORANGE, marker="o", label="naive: profit it earns")
-ax.plot(xx, np.array(off["cons_19"]) / 1000, color=BLUE, marker="o", label="conservative: profit it earns")
-ax.axhline(CLK19 / 1000, color=GREY, ls=":", lw=1); ax.text(0, CLK19 / 1000 + 2, "clock rule 16.6", fontsize=9, color=GREY)
-ax.axhline(OPT19 / 1000, color=INK, ls="--", lw=1); ax.text(0, OPT19 / 1000 + 2, "optimum 44.7", fontsize=9)
+ax.plot(xx, np.array(off["naive_24"]) / 1000, color=ORANGE, marker="o", label="naive: profit it earns")
+ax.plot(xx, np.array(off["cons_24"]) / 1000, color=BLUE, marker="o", label="conservative: profit it earns")
+ax.axhline(CLK24 / 1000, color=GREY, ls=":", lw=1); ax.text(0, CLK24 / 1000 * 1.02, f"clock rule {CLK24 / 1000:.1f}", fontsize=9, color=GREY)
+ax.axhline(OPT24 / 1000, color=INK, ls="--", lw=1); ax.text(0, OPT24 / 1000 * 1.02, f"optimum {OPT24 / 1000:.1f}", fontsize=9)
 ax.set_xticks(xx); ax.set_xticklabels([f"{c:.0%}" for c in cover])
-ax.set_xlabel("share of random actions in the logged clock rule"); ax.set_ylabel("2019, k EUR (mean of 3 logs)")
+ax.set_xlabel("share of random actions in the logged clock rule"); ax.set_ylabel("2024, k EUR (mean of 3 logs)")
 ax.legend(loc="upper left", fontsize=9)
 finish(fig, ax, "The naive agent believes in profits it never makes",
-       "Tabular Q from one year of logged decisions, then run greedily on 2019", os.path.join(IMG, "ch08_fig_02.png"))
+       "Tabular Q from one year of logged decisions, then run greedily on 2024", os.path.join(IMG, "ch08_fig_02.png"))
 
 # ---------------------------------------------------------------- 8.4 tools: versions on this machine
 import gymnasium  # noqa: E402
@@ -314,61 +314,62 @@ def plan_with_forecast(prices, history, mode):
     return total
 
 
-# 1 Jan 2019 has no earlier day in the file: its forecast is the 2019 mean price of each hour (a small look-ahead,
-# for one day only). 2020 starts with the last 28 days of 2019 as history.
-hist19, hist20 = P19.reshape(-1, 24).mean(0), P19[-24 * 28:]
+# History before each test period: the last 7 days of December 2023 for 2024, the last 28 days of 2024 for 2025.
+import pandas as pd  # noqa: E402
+hist24 = pd.read_csv(os.path.join(ROOT, "data", "de_lu_2023_dec.csv")).price.to_numpy(dtype=float)
+hist25 = P24[-24 * 28:]
 plans, STATS = {}, {}
 MODES = {"once": "plan once per day", "hourly": "MPC, forecast not updated", "hourly_shift": "MPC, forecast shifted each hour"}
 t = time.time()
 for mode in MODES:
-    plans[mode] = (plan_with_forecast(P19, hist19, mode), plan_with_forecast(P20, hist20, mode))
+    plans[mode] = (plan_with_forecast(P24, hist24, mode), plan_with_forecast(P25, hist25, mode))
 t_plan = time.time() - t
 print("\n8.5 planning with a forecast (prices not known in advance): mean of the last 7 days, hour by hour; "
       "exact planner battery.dp_optimum")
-for mode, (a19, a20) in plans.items():
-    st = STATS[(mode, len(P19))]
-    print(f"  {MODES[mode]:32s} 2019 {a19:>9,.0f} ({a19 / OPT19:.1%})  2020 {a20:>9,.0f} ({a20 / OPT20:.1%}) | 2019: "
+for mode, (a24, a25) in plans.items():
+    st = STATS[(mode, len(P24))]
+    print(f"  {MODES[mode]:32s} 2024 {a24:>9,.0f} ({a24 / OPT24:.1%})  2025 {a25:>9,.0f} ({a25 / OPT25:.1%}) | 2024: "
           f"{len(st['buy'])} charge hours at mean {np.mean(st['buy']):.2f}, {len(st['sell'])} discharge hours at mean "
           f"{np.mean(st['sell']):.2f} EUR/MWh; days with no trade {st['idle_days']}; 5 MWh blocks left unsold {st['unsold']}")
 print(f"  all three variants, both periods: {t_plan:.0f} s")
-D19 = P19.reshape(-1, 24)
-FC = np.array([forecast(D19[:d]) for d in range(7, 365)])
-err = FC - D19[7:]
+D24 = P24.reshape(-1, 24)
+FC = np.array([forecast(D24[:d]) for d in range(7, B.ND_TRAIN)])
+err = FC - D24[7:]
 level = err.mean(1, keepdims=True)                       # one number per day: the forecast's error in the day's mean
-print(f"  forecast error, 2019 (from 8 Jan): mean absolute error {np.abs(err).mean():.2f} EUR/MWh; error in the day's "
+print(f"  forecast error, 2024 (from 8 Jan): mean absolute error {np.abs(err).mean():.2f} EUR/MWh; error in the day's "
       f"mean price {np.abs(level).mean():.2f}; error left after removing it (the shape) {np.abs(err - level).mean():.2f}; "
       f"mean daily spread (max - min) of the forecast {np.ptp(FC, axis=1).mean():.2f} against "
-      f"{np.ptp(D19[7:], axis=1).mean():.2f} for real days")
-print(f"  day-ahead prices known (the setting of Chapters 4 to 7): the planner is the optimum, {OPT19:,.0f} / {OPT20:,.0f}")
-open19, open20 = plans["once"]
-naive19, naive20 = plans["hourly"]
-mpc19, mpc20 = plans["hourly_shift"]
+      f"{np.ptp(D24[7:], axis=1).mean():.2f} for real days")
+print(f"  day-ahead prices known (the setting of Chapters 4 to 7): the planner is the optimum, {OPT24:,.0f} / {OPT25:,.0f}")
+open24, open25 = plans["once"]
+naive24, naive25 = plans["hourly"]
+mpc24, mpc25 = plans["hourly_shift"]
 
 fig, ax = new_fig(h=5.0)
-bars = [("exact planner, prices known", OPT19, OPT20, INK)]
+bars = [("exact planner, prices known", OPT24, OPT25, INK)]
 for lab, key in (("PPO (3 seeds, prices known)", "PPO, 128 days per iteration"), ("DQN (3 seeds, prices known)", "DQN")):
     if key in deep:
-        bars.append((lab, np.mean(deep[key]["y2019"]), np.mean(deep[key]["y2020"]), BLUE))
-bars.append(("MC tabular (10 seeds)", res["mc"][0].mean() * OPT19, res["mc"][1].mean() * OPT20, BLUE))
-bars.append(("MPC, forecast shifted each hour", mpc19, mpc20, GREEN))
-bars.append(("plan once from the forecast", open19, open20, GREEN))
-bars.append(("clock rule", CLK19, CLK20, GREY))
-bars.append(("MPC, forecast not updated", naive19, naive20, ORANGE))
+        bars.append((lab, np.mean(deep[key]["y2024"]), np.mean(deep[key]["y2025"]), BLUE))
+bars.append(("MC tabular (10 seeds)", res["mc"][0].mean() * OPT24, res["mc"][1].mean() * OPT25, BLUE))
+bars.append(("MPC, forecast shifted each hour", mpc24, mpc25, GREEN))
+bars.append(("plan once from the forecast", open24, open25, GREEN))
+bars.append(("clock rule", CLK24, CLK25, GREY))
+bars.append(("MPC, forecast not updated", naive24, naive25, ORANGE))
 w = 0.38
-for k, (lab, a19, a20, c) in enumerate(bars):
-    ax.barh(k - w / 2, a19 / 1000, w, color=c, alpha=0.9)
-    ax.barh(k + w / 2, a20 / 1000, w, color=c, alpha=0.45)
-    ax.text(a19 / 1000 + 0.4, k - w / 2, f"{a19 / OPT19:.0%}", va="center", fontsize=8.5)
-    ax.text(a20 / 1000 + 0.4, k + w / 2, f"{a20 / OPT20:.0%}", va="center", fontsize=8.5, color=MUTED)
-    print(f"  fig 8.3 {lab}: 2019 {a19:,.0f} ({a19 / OPT19:.1%}), 2020 {a20:,.0f} ({a20 / OPT20:.1%})")
+for k, (lab, a24, a25, c) in enumerate(bars):
+    ax.barh(k - w / 2, a24 / 1000, w, color=c, alpha=0.9)
+    ax.barh(k + w / 2, a25 / 1000, w, color=c, alpha=0.45)
+    ax.text(a24 / 1000 + 3, k - w / 2, f"{a24 / OPT24:.0%}", va="center", fontsize=8.5)
+    ax.text(a25 / 1000 + 3, k + w / 2, f"{a25 / OPT25:.0%}", va="center", fontsize=8.5, color=MUTED)
+    print(f"  fig 8.3 {lab}: 2024 {a24:,.0f} ({a24 / OPT24:.1%}), 2025 {a25:,.0f} ({a25 / OPT25:.1%})")
 ax.set_yticks(range(len(bars))); ax.set_yticklabels([b[0] for b in bars], fontsize=9); ax.invert_yaxis()
-ax.set_xlabel("profit, k EUR (dark 2019, light 2020); labels: share of optimum")
+ax.set_xlabel("profit, k EUR (dark 2024, light 2025); labels: share of optimum")
 ax.grid(axis="y", visible=False)
-finish(fig, ax, "Know the prices, and a planner beats every agent",
+finish(fig, ax, "Even with only a forecast, a planner beats every agent",
        "Blue: agents that saw the prices; green, orange: planners with a forecast", os.path.join(IMG, "ch08_fig_03.png"))
 with open(os.path.join(OUT, "ch08_results.json"), "w") as f:
     json.dump({"mc": [float(x) for x in res["mc"][0]], "q": [float(x) for x in res["q"][0]],
                "sarsa": [float(x) for x in res["sarsa"][0]], "ppo128": [float(x) for x in ppo["PPO, 128 days"][0]],
-               "ppo64": [float(x) for x in ppo["PPO, 64 days"][0]], "plan_week": open19 / OPT19,
-               "mpc_week": mpc19 / OPT19, "mpc_week_not_updated": naive19 / OPT19, "clock": CLK19 / OPT19}, f)
+               "ppo64": [float(x) for x in ppo["PPO, 64 days"][0]], "plan_week": open24 / OPT24,
+               "mpc_week": mpc24 / OPT24, "mpc_week_not_updated": naive24 / OPT24, "clock": CLK24 / OPT24}, f)
 print(f"\ntotal runtime {time.time() - T0:.0f} s")

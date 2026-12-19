@@ -1,6 +1,6 @@
 """Chapter 1. The reward loop.
 Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 1 and draws Figures 1.1 to 1.4.
-Data: Open Power System Data, time series 2020-10-06, DE_LU day-ahead prices (run code/get_data.py first).
+Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 5 seconds on a laptop CPU."""
 import os
 import sys
@@ -19,7 +19,7 @@ os.makedirs(IMG, exist_ok=True)
 apply()
 
 # ---------------------------------------------------------------- the data and the battery
-df = B.load_frame(2019)
+df = B.load_frame(2024)
 p = df.price.to_numpy()
 print(f"hours {len(p)}, days {len(p)//24}; price mean {p.mean():.2f}, median {np.median(p):.2f}, "
       f"min {p.min():.2f}, max {p.max():.2f} EUR/MWh; negative hours {(p < 0).sum()}")
@@ -29,20 +29,23 @@ for a, u in zip(B.ACTIONS, B.U_OF_ACTION):
           f"{B.step_reward(0.0, 5.0, u)[0]:+.0f}")
 
 # ---------------------------------------------------------------- 1.1 one step of the loop (a real hour)
-DAY = pd.Timestamp("2019-08-19")
-d = int((DAY - pd.Timestamp("2019-01-01")).days)
+DAY = pd.Timestamp("2024-08-20")
+d = int((DAY - pd.Timestamp("2024-01-01")).days)
 day = p[24 * d:24 * (d + 1)]
 print(f"\n1.1 day {DAY.date()} ({DAY.day_name()}), index {d}; prices:", day.round(2).tolist())
-h = 1
+h = 12
 r, soc = B.step_reward(day[h], 0.0, -1.0)
 print(f"  hour {h:02d}:00 price {day[h]:.2f}: charge from empty -> reward {r:.2f} EUR, charge level {soc:.0f} MWh")
-h2 = 19
+h2 = 18
 r2, soc2 = B.step_reward(day[h2], 5.0, 1.0)
 print(f"  hour {h2:02d}:00 price {day[h2]:.2f}: discharge 5 MWh -> sells {B.ETA*5:.1f} MWh, reward {r2:.2f} EUR")
 print(f"  a 5 MWh cycle bought at {day[h]:.2f} pays only if the selling price exceeds "
       f"(5 x {day[h]:.2f} + 50) / 4.4 = {(5*day[h] + 50)/4.4:.2f} EUR/MWh; at 30: {(5*30 + 50)/4.4:.2f}")
 print(f"  the pair of hours nets {r + r2:.2f} EUR")
-print(f"  2019 hours above {(5*day[h] + 50)/4.4:.2f}: {(p > (5*day[h] + 50)/4.4).mean():.1%}")
+print(f"  2024 hours above {(5*day[h] + 50)/4.4:.2f}: {(p > (5*day[h] + 50)/4.4).mean():.1%}")
+pm = p.mean()
+print(f"  bought at the 2024 mean price {pm:.2f}, break-even sell price (5 x {pm:.2f} + 50) / 4.4 = {(5*pm + 50)/4.4:.2f}; "
+      f"hours above it {(p > (5*pm + 50)/4.4).mean():.1%}")
 
 # ---------------------------------------------------------------- 1.2 / 1.3 the 4-hour toy and the discount
 print("\n1.2 toy prices", B.TOY_PRICES, "| action sequences", 3 ** 4)
@@ -67,7 +70,7 @@ for g in (0.99, 0.9, 0.5):
 print(f"\n1.4 action sequences in a 24-hour day: 3^24 = {3**24:,}")
 print(f"  0.9^15 = {0.9**15:.3f}")
 prof = p.reshape(-1, 24).mean(0)
-print("  2019 mean price by hour:", prof.round(1).tolist())
+print("  2024 mean price by hour:", prof.round(1).tolist())
 print(f"  morning peak hour {prof[:12].argmax()} ({prof[:12].max():.1f}), evening peak hour {12+prof[12:].argmax()} "
       f"({prof[12:].max():.1f}), midday low hour {10+prof[10:17].argmin()} ({prof[10:17].min():.1f})")
 v, acts, V = B.dp_optimum(day)
@@ -80,29 +83,31 @@ print(f"\n1.4 optimum for {DAY.date()}: {v:.2f} EUR; plan", "".join("C.D"[a] for
 for hh in range(24):
     if acts[hh] != 1:
         print(f"  {hh:02d}:00 {B.ACTIONS[acts[hh]]:9s} price {day[hh]:6.2f} reward {rs[hh]:8.2f} level after {socs[hh]:.0f}")
+print(f"  night cycle (hours < 12) {sum(rs[:12]):.2f} EUR, midday cycle {sum(rs[12:]):.2f} EUR; clock share of day optimum "
+      f"{B.evaluate(B.fixed_schedule((12, 13), (18, 19)), day)[0] / v:.1%}")
 print(f"  bought {sum(1 for a in acts if a == 0)*5} MWh, sold {sum(1 for a in acts if a == 2)*4.4:.1f} MWh, "
       f"wear {sum(1 for a in acts if a != 1)*25} EUR")
-clock = B.fixed_schedule((3, 4), (18, 19))
+clock = B.fixed_schedule((12, 13), (18, 19))
 cl_tot, _ = B.evaluate(clock, day)
-print(f"  clock rule on this day (charge 03-05, discharge 18-20): {cl_tot:.2f} EUR")
+print(f"  clock rule on this day (charge 12-14, discharge 18-20): {cl_tot:.2f} EUR")
 
 # ---------------------------------------------------------------- 1.5 a year
 opt, per_day = B.daily_optimum(p)
 yr, _, _ = B.dp_optimum(p)
 cl_year, cl_days = B.evaluate(clock, p)
-dates = pd.date_range("2019-01-01", periods=365)
-print(f"\n1.5 2019 optimum, daily episodes from empty: {opt:,.2f} EUR ({opt/B.E_MAX:,.0f} EUR per MWh of capacity)")
-print(f"  with energy carried over midnight (one 8,760-hour episode): {yr:,.2f} EUR")
+dates = pd.date_range("2024-01-01", periods=B.ND_TRAIN)
+print(f"\n1.5 2024 optimum, daily episodes from empty: {opt:,.2f} EUR ({opt/B.E_MAX:,.0f} EUR per MWh of capacity)")
+print(f"  with energy carried over midnight (one 8,784-hour episode): {yr:,.2f} EUR")
 print(f"  per day: mean {per_day.mean():.2f}, median {np.median(per_day):.2f}, max {per_day.max():.2f} on "
       f"{dates[per_day.argmax()].date()}, days with no profitable trade {(per_day < 1e-9).sum()}")
 top = np.sort(per_day)[::-1]
-print(f"  best 10% of days ({int(0.1*365)}) earn {top[:36].sum()/opt:.1%} of the year")
+print(f"  best 10% of days ({int(0.1*B.ND_TRAIN)}) earn {top[:int(0.1*B.ND_TRAIN)].sum()/opt:.1%} of the year")
 print(f"  clock rule: {cl_year:,.2f} EUR = {cl_year/opt:.1%} of optimum; days it loses money {(cl_days < 0).sum()}")
 print(f"  clock rule beats... days where it matches optimum within 1 EUR: {(np.abs(cl_days - per_day) < 1).sum()}")
 dmax = int(per_day.argmax())
 print(f"  best day is a {dates[dmax].day_name()}")
 dmin_hour = p.reshape(-1, 24).argmin(1)
-for lo, hi, nm in ((0, 59, "Jan-Feb"), (59, 181, "Mar-Jun"), (181, 273, "Jul-Sep"), (273, 365, "Oct-Dec")):
+for lo, hi, nm in ((0, 60, "Jan-Feb"), (60, 182, "Mar-Jun"), (182, 274, "Jul-Sep"), (274, 366, "Oct-Dec")):
     hrs_ = dmin_hour[lo:hi]
     print(f"  {nm}: share of days whose cheapest hour is 10:00-16:00 {np.mean((hrs_ >= 10) & (hrs_ <= 16)):.0%}, "
           f"at 03:00-04:00 {np.mean((hrs_ >= 3) & (hrs_ <= 4)):.0%}; clock rule profit {cl_days[lo:hi].sum():,.0f}")
@@ -114,7 +119,7 @@ print(f"  best day prices min {dd.min():.2f} max {dd.max():.2f}, negative hours 
 # which hours does the optimum use?
 ch = np.zeros(24)
 dc = np.zeros(24)
-for k in range(365):
+for k in range(B.ND_TRAIN):
     _, a_, _ = B.dp_optimum(p[24 * k:24 * (k + 1)])
     for hh, a in enumerate(a_):
         ch[hh] += a == 0
@@ -122,16 +127,16 @@ for k in range(365):
 print("  most used charge hours", np.argsort(ch)[::-1][:4].tolist(), "discharge hours", np.argsort(dc)[::-1][:4].tolist())
 print(f"  charge actions per year {int(ch.sum())}, discharge {int(dc.sum())}, full cycles {dc.sum()/2:.0f}")
 
-p20 = B.load_prices(2020)
-opt20, _ = B.daily_optimum(p20)
-cl20, _ = B.evaluate(clock, p20)
-print(f"  2020 Jan-Sep: optimum {opt20:,.2f}, clock {cl20:,.2f} ({cl20/opt20:.1%})")
+p25 = B.load_prices(2025)
+opt25, _ = B.daily_optimum(p25)
+cl25, _ = B.evaluate(clock, p25)
+print(f"  2025 Jan-Sep: optimum {opt25:,.2f}, clock {cl25:,.2f} ({cl25/opt25:.1%})")
 
 # ---------------------------------------------------------------- 1.6 the reward is the specification
 opt0, _ = B.daily_optimum(p, wear=0.0)
 tot_true = 0.0
 cyc0 = 0
-for k in range(365):
+for k in range(B.ND_TRAIN):
     _, a_, _ = B.dp_optimum(p[24 * k:24 * (k + 1)], wear=0.0)
     s = 0.0
     for hh, a in enumerate(a_):
@@ -139,7 +144,8 @@ for k in range(365):
         tot_true += r_
         cyc0 += a == 2
 print(f"\n1.6 wear left out of the reward: plan 'earns' {opt0:,.2f} EUR on paper; charged real wear it makes "
-      f"{tot_true:,.2f} EUR; discharge hours {cyc0} vs {int(dc.sum())}; ratio to optimum {tot_true/opt:.3f}")
+      f"{tot_true:,.2f} EUR; discharge hours {cyc0} vs {int(dc.sum())} ({cyc0/dc.sum()-1:.1%} more); ratio to optimum {tot_true/opt:.3f}; "
+      f"shortfall {opt - tot_true:,.2f} EUR")
 import time
 t = time.time()
 B.daily_optimum(p)
@@ -190,17 +196,17 @@ a1.plot([], [], "o", color=BLUE, label="charge"); a1.plot([], [], "o", color=ORA
 a1.legend(loc="upper left"); a1.set_ylabel("Price (EUR/MWh)")
 a2.step(np.arange(25), [0] + socs, where="pre", color=BLUE)
 a2.set_ylabel("Stored (MWh)"); a2.set_xlabel("Hour (CET)"); a2.set_yticks([0, 5, 10]); a2.set_xticks(range(0, 25, 3))
-finish(fig, a1, f"The best plan for a typical day earns €{v:.2f}",
-       "DE_LU day-ahead prices, Monday 19 August 2019, and the exact optimum", os.path.join(IMG, "ch01_fig_03.png"))
+finish(fig, a1, f"The best plan for one summer day earns €{v:,.2f}",
+       "DE_LU day-ahead prices, Tuesday 20 August 2024, and the exact optimum", os.path.join(IMG, "ch01_fig_03.png"))
 
 # Figure 1.4 cumulative profit over the year
 fig, ax = new_fig()
 ax.plot(dates, np.cumsum(per_day) / 1000, color=BLUE, label=f"exact optimum, €{opt/1000:.1f}k")
 ax.plot(dates, np.cumsum(cl_days) / 1000, color=ORANGE, label=f"clock rule, €{cl_year/1000:.1f}k")
-ax.plot(dates, np.zeros(365), color=GREY, label="do nothing, €0")
+ax.plot(dates, np.zeros(B.ND_TRAIN), color=GREY, label="do nothing, €0")
 ax.set_ylabel("Cumulative profit (thousand EUR)"); ax.legend(loc="upper left")
 import matplotlib.dates as mdates
 ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
-finish(fig, ax, "A fixed clock rule earns 37% of what is possible",
-       "10 MWh / 5 MW battery on DE_LU day-ahead prices, 2019, one-day episodes", os.path.join(IMG, "ch01_fig_04.png"))
+finish(fig, ax, f"A fixed clock rule earns {cl_year/opt:.0%} of what is possible",
+       "10 MWh / 5 MW battery on DE_LU day-ahead prices, 2024, one-day episodes", os.path.join(IMG, "ch01_fig_04.png"))
 print("\nfigures saved:", sorted(f for f in os.listdir(IMG) if f.startswith("ch01")))

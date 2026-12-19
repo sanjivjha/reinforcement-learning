@@ -2,8 +2,8 @@
 
 Each agent is written out in full, in the order the chapter teaches it, and trains on the vectorized
 battery (vecbattery.VecDays: the same features and rewards as BatteryEnv(obs="features")).
-Training draws random 2019 days; every agent is scored by its greedy (or mean) policy on all 365 days
-of 2019 and all 274 days of 2020 Jan-Sep, each day starting empty, in undiscounted EUR.
+Training draws random 2024 days; every agent is scored by its greedy (or mean) policy on all 366 days
+of 2024 and all 273 days of 2025 Jan-Sep, each day starting empty, in undiscounted EUR.
 
 Shared choices (stated in the text): rewards divided by REWARD_SCALE = 100 for training only;
 gamma = 0.99; networks 6 -> 64 -> 64 -> outputs with ReLU; Adam; infeasible discrete actions
@@ -14,7 +14,7 @@ gamma = 0.99; networks 6 -> 64 -> 64 -> outputs with ReLU; Adam; infeasible disc
   train_a2c(seed, lam=0.95, ...)                                    Chapter 6
   train_ppo(seed, continuous=False, ...)                            Chapter 7
   train_sac(seed, ...)                                              Chapter 7
-Each returns dict(model=..., curve=[(days_seen, profit_2019), ...], y2019=EUR, y2020=EUR, seconds=...).
+Each returns dict(model=..., curve=[(days_seen, profit_2024), ...], y2024=EUR, y2025=EUR, seconds=...).
 """
 import os
 import sys
@@ -30,8 +30,8 @@ import vecbattery as VB  # noqa: E402
 torch.set_num_threads(1)
 REWARD_SCALE = 100.0
 GAMMA = 0.99
-P19, P20 = B.load_prices(2019), B.load_prices(2020)
-V19, V20 = VB.VecDays(P19), VB.VecDays(P20)
+P24, P25 = B.load_prices(2024), B.load_prices(2025)
+V24, V25 = VB.VecDays(P24), VB.VecDays(P25)
 
 
 def mlp(n_out, n_in=6, width=64):
@@ -94,17 +94,17 @@ def train_dqn(seed, double=False, target=True, replay=True, batches=300, n_env=6
     curve = []
     for b in range(batches):
         eps = max(0.05, 1.0 - 0.95 * b / (0.5 * batches))
-        days = rng.integers(V19.n_days, size=n_env)
+        days = rng.integers(V24.n_days, size=n_env)
         soc = np.zeros(n_env)
-        o = V19.obs(days, 0, soc)
+        o = V24.obs(days, 0, soc)
         for h in range(24):
             with torch.no_grad():
                 qq = q(torch.from_numpy(o)).numpy() + feasible_mask(soc)
             a = qq.argmax(1)
             explore = rng.random(n_env) < eps
             a[explore] = rng.integers(3, size=explore.sum())
-            r, soc2 = V19.step(days, h, soc, VB.U[a])
-            o2 = V19.obs(days, min(h + 1, 23), soc2)
+            r, soc2 = V24.step(days, h, soc, VB.U[a])
+            o2 = V24.obs(days, min(h + 1, 23), soc2)
             idx = (ptr + np.arange(n_env)) % buffer
             S[idx], A[idx], R[idx], S2[idx] = o, a, r / REWARD_SCALE, o2
             D[idx], M2[idx] = float(h == 23), feasible_mask(soc2)
@@ -128,12 +128,12 @@ def train_dqn(seed, double=False, target=True, replay=True, batches=300, n_env=6
                 if steps % target_every == 0:
                     qt.load_state_dict(q.state_dict())
         if (b + 1) % eval_every == 0:
-            curve.append(((b + 1) * n_env, score_discrete(q, V19)))
-    return dict(model=q, curve=curve, y2019=score_discrete(q, V19), y2020=score_discrete(q, V20),
+            curve.append(((b + 1) * n_env, score_discrete(q, V24)))
+    return dict(model=q, curve=curve, y2024=score_discrete(q, V24), y2025=score_discrete(q, V25),
                 seconds=time.time() - t0, grad_steps=steps)
 
 
-def start_value_check(q, vd=V19):
+def start_value_check(q, vd=V24):
     """Mean predicted max_a Q(s_0) in EUR against the mean discounted return the greedy policy earns."""
     days = np.arange(vd.n_days)
     soc = np.zeros(vd.n_days)
@@ -158,22 +158,22 @@ def start_levels(n_env, rng, start):
 
 
 def clock_actions(h, n):
-    """The clock rule of section 1.5 as discrete actions: charge 03-04, discharge 18-19, else hold."""
-    return np.full(n, 0 if h in (3, 4) else (2 if h in (18, 19) else 1))
+    """The clock rule of section 1.5 as discrete actions: charge 12-13, discharge 18-19, else hold."""
+    return np.full(n, 0 if h in (12, 13) else (2 if h in (18, 19) else 1))
 
 
 def imitate_clock(pi_net, rng, steps=300, n_env=64, lr=1e-3, target_prob=0.8):
-    """Supervised warm start: fit the policy to the clock rule's actions on random 2019 days, with soft labels
+    """Supervised warm start: fit the policy to the clock rule's actions on random 2024 days, with soft labels
     (target_prob on the rule's action, the rest spread over the others) so some exploration remains."""
     opt = torch.optim.Adam(pi_net.parameters(), lr=lr)
     for _ in range(steps):
-        days = rng.integers(V19.n_days, size=n_env)
+        days = rng.integers(V24.n_days, size=n_env)
         soc = np.zeros(n_env)
         O, Y = [], []
         for h in range(24):
             a = clock_actions(h, n_env)
-            O.append(V19.obs(days, h, soc)); Y.append(a)
-            _, soc = V19.step(days, h, soc, VB.U[a])
+            O.append(V24.obs(days, h, soc)); Y.append(a)
+            _, soc = V24.step(days, h, soc, VB.U[a])
         O = torch.from_numpy(np.concatenate(O)); Y = np.concatenate(Y)
         target = np.full((len(Y), 3), (1 - target_prob) / 2, np.float32)
         target[np.arange(len(Y)), Y] = target_prob
@@ -182,7 +182,7 @@ def imitate_clock(pi_net, rng, steps=300, n_env=64, lr=1e-3, target_prob=0.8):
     return pi_net
 
 
-def rollout_discrete(pi_net, n_env, rng, vd=V19, days=None, start="empty"):
+def rollout_discrete(pi_net, n_env, rng, vd=V24, days=None, start="empty"):
     """Sample n_env days with the stochastic policy. Returns obs (24,n,6), actions, masks, rewards (EUR)."""
     days = rng.integers(vd.n_days, size=n_env) if days is None else days
     soc = start_levels(n_env, rng, start)
@@ -217,7 +217,7 @@ def train_reinforce(seed, baseline="none", updates=400, n_env=64, lr=1e-3, ent=0
     if warm:
         imitate_clock(pi, rng)
     opt = torch.optim.Adam(pi.parameters(), lr=lr)
-    curve, hold = [(0, score_discrete(pi, V19))], []
+    curve, hold = [(0, score_discrete(pi, V24))], []
     for k in range(updates):
         O, A, M, R = rollout_discrete(pi, n_env, rng, start=start)
         hold.append(float((A == 1).mean()))
@@ -231,8 +231,8 @@ def train_reinforce(seed, baseline="none", updates=400, n_env=64, lr=1e-3, ent=0
         loss = -(torch.from_numpy(W.reshape(-1).astype(np.float32)) * logp).mean() - ent * dist.entropy().mean()
         opt.zero_grad(); loss.backward(); opt.step()
         if (k + 1) % eval_every == 0:
-            curve.append(((k + 1) * n_env, score_discrete(pi, V19)))
-    return dict(model=pi, curve=curve, y2019=score_discrete(pi, V19), y2020=score_discrete(pi, V20),
+            curve.append(((k + 1) * n_env, score_discrete(pi, V24)))
+    return dict(model=pi, curve=curve, y2024=score_discrete(pi, V24), y2025=score_discrete(pi, V25),
                 seconds=time.time() - t0, hold_share=hold)
 
 
@@ -269,7 +269,7 @@ def train_a2c(seed, lam=0.95, updates=400, n_env=64, lr=1e-3, ent=0.01, vf_coef=
     if critic_warmup:
         fit_critic(pi, v, rng, critic_warmup, n_env, lr, start)
     opt = torch.optim.Adam(list(pi.parameters()) + list(v.parameters()), lr=lr)
-    curve, hold = [(0, score_discrete(pi, V19))], []
+    curve, hold = [(0, score_discrete(pi, V24))], []
     for k in range(updates):
         O, A, M, R = rollout_discrete(pi, n_env, rng, start=start)
         hold.append(float((A == 1).mean()))
@@ -289,8 +289,8 @@ def train_a2c(seed, lam=0.95, updates=400, n_env=64, lr=1e-3, ent=0.01, vf_coef=
                 + vf_coef * ((v(o).squeeze(1) - torch.from_numpy(ret.reshape(-1).astype(np.float32))) ** 2).mean())
         opt.zero_grad(); loss.backward(); opt.step()
         if (k + 1) % eval_every == 0:
-            curve.append(((k + 1) * n_env, score_discrete(pi, V19)))
-    return dict(model=pi, critic=v, curve=curve, y2019=score_discrete(pi, V19), y2020=score_discrete(pi, V20),
+            curve.append(((k + 1) * n_env, score_discrete(pi, V24)))
+    return dict(model=pi, critic=v, curve=curve, y2024=score_discrete(pi, V24), y2025=score_discrete(pi, V25),
                 seconds=time.time() - t0, hold_share=hold)
 
 
@@ -327,13 +327,13 @@ def train_ppo(seed, continuous=False, iters=120, n_env=64, epochs=4, minibatch=2
     v = mlp(1)
     opt = torch.optim.Adam(list(pi.parameters()) + list(v.parameters()), lr=lr)
     f = score_continuous if continuous else score_discrete
-    curve, ratio_log = [(0, f(pi, V19))], []
+    curve, ratio_log = [(0, f(pi, V24))], []
     for k in range(iters):
-        days = rng.integers(V19.n_days, size=n_env)
+        days = rng.integers(V24.n_days, size=n_env)
         soc = start_levels(n_env, rng, start)
         O, A, M, R, LP = [], [], [], [], []
         for h in range(24):
-            o = V19.obs(days, h, soc)
+            o = V24.obs(days, h, soc)
             m = feasible_mask(soc)
             with torch.no_grad():
                 if continuous:
@@ -348,7 +348,7 @@ def train_ppo(seed, continuous=False, iters=120, n_env=64, epochs=4, minibatch=2
                     lp = d.log_prob(a)
                     a = a.numpy()
                     u = VB.U[a]
-            r, soc = V19.step(days, h, soc, u)
+            r, soc = V24.step(days, h, soc, u)
             O.append(o); A.append(a); M.append(m); R.append(r); LP.append(lp.numpy())
         O = np.array(O); R = np.array(R) / REWARD_SCALE
         o_all = torch.from_numpy(O.reshape(-1, 6))
@@ -387,9 +387,9 @@ def train_ppo(seed, continuous=False, iters=120, n_env=64, epochs=4, minibatch=2
             ratio_log.append((float(np.mean(clipped_share)), float(np.mean(dev))))
         if (k + 1) % eval_every == 0:
             f = score_continuous if continuous else score_discrete
-            curve.append(((k + 1) * n_env, f(pi, V19)))
+            curve.append(((k + 1) * n_env, f(pi, V24)))
     f = score_continuous if continuous else score_discrete
-    return dict(model=pi, critic=v, curve=curve, y2019=f(pi, V19), y2020=f(pi, V20),
+    return dict(model=pi, critic=v, curve=curve, y2024=f(pi, V24), y2025=f(pi, V25),
                 seconds=time.time() - t0, ratio_log=ratio_log)
 
 
@@ -435,17 +435,17 @@ def train_sac(seed, batches=150, n_env=32, batch_size=256, lr=1e-3, tau=0.005, b
     ptr = full = 0
     curve, alphas = [], []
     for b in range(batches):
-        days = rng.integers(V19.n_days, size=n_env)
+        days = rng.integers(V24.n_days, size=n_env)
         soc = np.zeros(n_env)
-        o = V19.obs(days, 0, soc)
+        o = V24.obs(days, 0, soc)
         for h in range(24):
             if b < warmup_batches:
                 u = rng.uniform(-1, 1, size=(n_env, 1)).astype(np.float32)
             else:
                 with torch.no_grad():
                     u = actor.sample(torch.from_numpy(o))[0].numpy()
-            r, soc = V19.step(days, h, soc, u.reshape(-1))
-            o2 = V19.obs(days, min(h + 1, 23), soc)
+            r, soc = V24.step(days, h, soc, u.reshape(-1))
+            o2 = V24.obs(days, min(h + 1, 23), soc)
             idx = (ptr + np.arange(n_env)) % buffer
             S[idx], A[idx], R[idx], S2[idx], D[idx] = o, u, r / REWARD_SCALE, o2, float(h == 23)
             ptr, full = (ptr + n_env) % buffer, min(full + n_env, buffer)
@@ -475,8 +475,8 @@ def train_sac(seed, batches=150, n_env=32, batch_size=256, lr=1e-3, tau=0.005, b
                             pt.mul_(1 - tau).add_(tau * p_)
         alphas.append(float(log_alpha.exp().detach()))
         if (b + 1) % eval_every == 0:
-            curve.append(((b + 1) * n_env, score_continuous(actor, V19)))
-    return dict(model=actor, curve=curve, y2019=score_continuous(actor, V19), y2020=score_continuous(actor, V20),
+            curve.append(((b + 1) * n_env, score_continuous(actor, V24)))
+    return dict(model=actor, curve=curve, y2024=score_continuous(actor, V24), y2025=score_continuous(actor, V25),
                 seconds=time.time() - t0, alphas=alphas)
 
 

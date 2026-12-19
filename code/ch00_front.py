@@ -59,8 +59,9 @@ for ch in ("ch05", "ch06", "ch07"):
     if os.path.exists(fp):
         res.update(json.load(open(fp)))
 c8 = json.load(open(os.path.join(OUT, "ch08_results.json")))
-OPT19 = 44712.004
-mean = lambda k: sum(res[k]["y2019"]) / len(res[k]["y2019"]) / OPT19
+import battery as B  # noqa: E402
+OPT24 = B.daily_optimum(B.load_prices(2024))[0]
+mean = lambda k: sum(res[k]["y2024"]) / len(res[k]["y2024"]) / OPT24
 rows = [("Clock rule", c8["clock"], GREY), ("Tabular Q-learning", sum(c8["q"]) / 10, BLUE),
         ("Tabular Monte Carlo", sum(c8["mc"]) / 10, BLUE), ("Actor-critic, warm start", mean("actor-critic (GAE), warm start"), BLUE),
         ("Soft actor-critic", mean("SAC, continuous actions"), BLUE), ("DQN", mean("DQN"), BLUE),
@@ -73,7 +74,7 @@ for k, (lab, v, c) in enumerate(rows):
     ax.text(v * 100 + 1, k, f"{v:.0%}", va="center", fontsize=9)
     print(f"  {lab}: {v:.1%}")
 ax.set_yticks(range(len(rows))); ax.set_yticklabels([r[0] for r in rows], fontsize=9)
-ax.set_xlim(0, 112); ax.set_xlabel("% of the 2019 optimum, EUR 44,712 (mean of 3 or 10 runs)")
+ax.set_xlim(0, 112); ax.set_xlabel(f"% of the 2024 optimum, EUR {OPT24:,.0f} (mean of 3 or 10 runs)")
 ax.grid(axis="y", visible=False)
-finish(fig, ax, "One battery, one yardstick", "Grid battery on 2019 DE_LU day-ahead prices", IMG + "backcover.png")
+finish(fig, ax, "One battery, one yardstick", "Grid battery on 2024 DE_LU day-ahead prices", IMG + "backcover.png")
 print("backcover.png written")

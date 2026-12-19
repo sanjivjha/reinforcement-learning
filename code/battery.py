@@ -19,7 +19,7 @@ Action conventions
 Infeasible requests are clipped: charging a full battery or discharging an empty one acts as hold.
 
 Contents
-  load_prices(year)          hourly prices as a numpy array (2019: 8,760 values; 2020: 6,576)
+  load_prices(year)          hourly prices as a numpy array (2024: 8,784 values; 2025: 6,552)
   step_reward(p, soc, u)     one-hour physics: returns (reward, new_soc)
   ToyBattery                 4-hour hand-checkable version (teaching prices)
   enumerate_toy()            all 81 action sequences of the toy, with returns
@@ -47,17 +47,19 @@ DATA = os.path.join(ROOT, "data")
 # Teaching prices for the 4-hour toy (EUR/MWh). Invented, labeled as such in the text.
 TOY_PRICES = (30.0, 20.0, 50.0, 60.0)
 
+ND_TRAIN = 366   # days in the training year, 2024 (a leap year)
 
-def load_prices(year=2019):
+
+def load_prices(year=2024):
     """Hourly DE_LU day-ahead prices, EUR/MWh, fixed CET clock, 24 per day."""
     import pandas as pd
-    name = {2019: "de_lu_2019.csv", 2020: "de_lu_2020_q1q3.csv"}[year]
+    name = {2024: "de_lu_2024.csv", 2025: "de_lu_2025_q1q3.csv"}[year]
     return pd.read_csv(os.path.join(DATA, name)).price.to_numpy(dtype=float)
 
 
-def load_frame(year=2019):
+def load_frame(year=2024):
     import pandas as pd
-    name = {2019: "de_lu_2019.csv", 2020: "de_lu_2020_q1q3.csv"}[year]
+    name = {2024: "de_lu_2024.csv", 2025: "de_lu_2025_q1q3.csv"}[year]
     return pd.read_csv(os.path.join(DATA, name), parse_dates=["cet_time"])
 
 
@@ -257,7 +259,7 @@ try:
         def __init__(self, prices=None, episode="day", continuous=False, obs="tabular",
                      n_bins=4, edges=None, bins="day"):
             super().__init__()
-            self.prices = load_prices(2019) if prices is None else np.asarray(prices, float)
+            self.prices = load_prices(2024) if prices is None else np.asarray(prices, float)
             assert len(self.prices) % 24 == 0
             self.n_days = len(self.prices) // 24
             self.episode, self.continuous, self.obs_mode, self.n_bins = episode, continuous, obs, n_bins
@@ -373,10 +375,10 @@ def fixed_schedule(charge_hours, discharge_hours):
 
 
 if __name__ == "__main__":
-    p = load_prices(2019)
+    p = load_prices(2024)
     tot, per_day = daily_optimum(p)
     yr, _, _ = dp_optimum(p)
-    print(f"2019: {len(p)} hours; daily-episode optimum EUR {tot:,.0f}; year optimum with carry-over EUR {yr:,.0f}")
+    print(f"2024: {len(p)} hours; daily-episode optimum EUR {tot:,.0f}; year optimum with carry-over EUR {yr:,.0f}")
     env = BatteryEnv()
     from gymnasium.utils.env_checker import check_env
     check_env(BatteryEnv(obs="features"), skip_render_check=True)

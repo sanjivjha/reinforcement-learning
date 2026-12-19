@@ -1,6 +1,6 @@
 """Chapter 6. Policy gradients.
 Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 6 and draws Figures 6.1 to 6.4.
-Data: Open Power System Data, time series 2020-10-06, DE_LU day-ahead prices (run code/get_data.py first).
+Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 2 minutes on a 2-core laptop CPU (15 short training runs in two processes)."""
 import os
 import sys
@@ -22,8 +22,8 @@ os.makedirs(OUT, exist_ok=True)
 apply()
 T0 = time.time()
 YS = VB.yardsticks()
-OPT19, OPT20 = YS[2019]["opt"], YS[2020]["opt"]
-CLK19, CLK20 = YS[2019]["clock"], YS[2020]["clock"]
+OPT24, OPT25 = YS[2024]["opt"], YS[2025]["opt"]
+CLK24, CLK25 = YS[2024]["clock"], YS[2025]["clock"]
 
 
 def softmax(x):
@@ -31,34 +31,38 @@ def softmax(x):
     return e / e.sum()
 
 
+_d = B.load_prices(2024).reshape(-1, 24)
+print(f"2024 prices: {(_d < 0).sum()} negative hours, {(_d[:, 10:17] < 0).sum()} of them between 10:00 and 16:59; "
+      f"days with a price at or below zero between 11:00 and 15:59: {(_d[:, 11:16].min(1) <= 0).sum()}")
+
 # ---------------------------------------------------------------- 6.1 / 6.2 / 6.3 one update by hand
 theta = np.zeros(3)
 pi0 = softmax(theta)
-G = 45.34                     # the pair of hours of section 1.1: -159.30 + 204.64
+G = 5.5766                    # the pair of hours of section 1.1 (-116.10 + 673.76 = 557.66 EUR), in units of EUR 100
 grad = -pi0.copy(); grad[2] += 1.0
 print(f"6.1 theta {theta.tolist()} -> pi {pi0.round(4).tolist()}")
 print(f"  add 1 to the discharge logit: pi {softmax(np.array([0.0, 0.0, 1.0])).round(3).tolist()}")
-print(f"6.2 grad log pi(discharge) = {grad.round(4).tolist()}; G = {G}, alpha = 0.01")
+print(f"6.2 grad log pi(discharge) = {grad.round(4).tolist()}; G = {G}, alpha = 0.1")
 after = {}
-for b in (0.0, 30.0):
-    th = theta + 0.01 * (G - b) * grad
+for b in (0.0, 4.0):
+    th = theta + 0.1 * (G - b) * grad
     after[b] = softmax(th)
-    print(f"  baseline {b:4.0f}: weight G - b = {G - b:.2f}; theta -> {th.round(4).tolist()}; pi -> {after[b].round(4).tolist()}")
-th_neg = theta + 0.01 * (-30.0) * grad
-print(f"  a return of -30 instead: pi(discharge) -> {softmax(th_neg)[2]:.4f}")
+    print(f"  baseline {b:4.1f}: weight G - b = {G - b:.2f}; theta -> {th.round(4).tolist()}; pi -> {after[b].round(4).tolist()}")
+th_neg = theta + 0.1 * (-3.0) * grad
+print(f"  a return of -3 (EUR -300) instead: pi(discharge) -> {softmax(th_neg)[2]:.4f}")
 
 fig, ax = new_fig(h=4.2)
 labels = ["charge", "hold", "discharge"]
 w = 0.26
-for k, (name, pr, c) in enumerate((("before (theta = 0)", pi0, GREY), ("after, no baseline (weight 45.34)", after[0.0], BLUE),
-                                   ("after, baseline 30 (weight 15.34)", after[30.0], GREEN))):
+for k, (name, pr, c) in enumerate((("before (theta = 0)", pi0, GREY), ("after, no baseline (weight 5.58)", after[0.0], BLUE),
+                                   ("after, baseline 4 (weight 1.58)", after[4.0], GREEN))):
     bars = ax.bar(np.arange(3) + (k - 1) * w, pr, w, color=c, label=name)
     for bb, v in zip(bars, pr):
         ax.text(bb.get_x() + w / 2, v + 0.01, f"{v:.3f}", ha="center", fontsize=8.5)
 ax.set_xticks(range(3)); ax.set_xticklabels(labels); ax.set_ylabel("probability"); ax.set_ylim(0, 0.52)
 ax.legend(loc="upper left", fontsize=9)
 finish(fig, ax, "One step moves probability toward the action that paid",
-       "Softmax policy, alpha 0.01, after one discharge that returned EUR 45.34", os.path.join(IMG, "ch06_fig_01.png"))
+       "Softmax policy, alpha 0.1, after a discharge that returned 5.58 (EUR 557.66 / 100)", os.path.join(IMG, "ch06_fig_01.png"))
 
 # ---------------------------------------------------------------- 6.4 / 6.5 TD errors and GAE on the toy
 rews = np.array([-175.0, -125.0, 195.0, 239.0])         # Plan A of section 1.2
@@ -113,7 +117,7 @@ ax.axvline(g_none.mean(), color=ORANGE, lw=1.2); ax.axvline(g_base.mean(), color
 ax.set_xlabel("one-day gradient estimate (EUR x score)"); ax.set_ylabel("days")
 ax.legend(loc="upper left", fontsize=9)
 finish(fig, ax, f"Same average, {g_none.var() / g_base.var():.1f} times less variance",
-       f"One parameter's REINFORCE gradient from {N:,} single 2019 days",
+       f"One parameter's REINFORCE gradient from {N:,} single 2024 days",
        os.path.join(IMG, "ch06_fig_02.png"))
 
 # ---------------------------------------------------------------- 6.6 on the battery
@@ -133,17 +137,21 @@ print(f"\n6.6 {len(jobs)} runs in {time.time() - t:.0f} s (2 processes). Each: 4
 summary = {}
 for i, name in enumerate(runs):
     rr = res[3 * i:3 * i + 3]
-    y19 = np.array([x["y2019"] for x in rr]); y20 = np.array([x["y2020"] for x in rr])
-    summary[name] = dict(y2019=y19.tolist(), y2020=y20.tolist(), curves=[x["curve"] for x in rr],
+    y24 = np.array([x["y2024"] for x in rr]); y25 = np.array([x["y2025"] for x in rr])
+    summary[name] = dict(y2024=y24.tolist(), y2025=y25.tolist(), curves=[x["curve"] for x in rr],
                          hold=[x["hold_share"] for x in rr], start=[x["curve"][0][1] for x in rr])
-    print(f"  {name:36s} start {summary[name]['start'][0]:>9,.0f} | 2019 {', '.join(f'{v:,.0f}' for v in y19)} "
-          f"mean {y19.mean():,.0f} ({y19.mean() / OPT19:.1%}) | 2020 {', '.join(f'{v:,.0f}' for v in y20)} "
-          f"mean {y20.mean():,.0f} ({y20.mean() / OPT20:.1%})")
+    if "from scratch" in name:
+        c0 = dict((int(d_), v_) for d_, v_ in rr[0]["curve"])
+        print(f"    {name}, seed 0, greedy profit at 1,600 / 4,800 / 6,400 / 12,800 training days: "
+              f"{', '.join(f'{c0.get(k_, float('nan')):,.0f}' for k_ in (1600, 4800, 6400, 12800))}")
+    print(f"  {name:36s} start {summary[name]['start'][0]:>9,.0f} | 2024 {', '.join(f'{v:,.0f}' for v in y24)} "
+          f"mean {y24.mean():,.0f} ({y24.mean() / OPT24:.1%}) | 2025 {', '.join(f'{v:,.0f}' for v in y25)} "
+          f"mean {y25.mean():,.0f} ({y25.mean() / OPT25:.1%})")
     if "scratch" in name:
         h = np.array(summary[name]["hold"])
         print(f"    share of hold actions in the sampled batch, updates 1/20/40/60/100 (seed mean): "
               f"{[round(float(h[:, k].mean()), 3) for k in (0, 19, 39, 59, 99)]}")
-print(f"  clock rule 2019 {CLK19:,.0f} ({CLK19 / OPT19:.1%}), 2020 {CLK20:,.0f} ({CLK20 / OPT20:.1%})")
+print(f"  clock rule 2024 {CLK24:,.0f} ({CLK24 / OPT24:.1%}), 2025 {CLK25:,.0f} ({CLK25 / OPT25:.1%})")
 
 fig, ax = new_fig()
 for name, c in (("REINFORCE, warm start", ORANGE), ("REINFORCE + baseline, warm start", BLUE),
@@ -153,15 +161,15 @@ for name, c in (("REINFORCE, warm start", ORANGE), ("REINFORCE + baseline, warm 
     ys_ = np.array([[v for _, v in c_] for c_ in cv]) / 1000
     ax.plot(xs_, np.median(ys_, 0), color=c, label=name, lw=2.0 if c != GREY else 1.6)
     ax.fill_between(xs_, ys_.min(0), ys_.max(0), color=c, alpha=0.12, lw=0)
-ax.axhline(OPT19 / 1000, color=INK, lw=1.2, ls="--"); ax.text(500, OPT19 / 1000 + 1.2, "exact optimum 44.7", fontsize=9)
-ax.axhline(CLK19 / 1000, color=GREY, lw=1.0, ls=":")
-ax.set_ylim(-3, 50)
-ax.set_xlabel("training days seen"); ax.set_ylabel("greedy policy profit on 2019 (k EUR)")
+ax.axhline(OPT24 / 1000, color=INK, lw=1.2, ls="--"); ax.text(500, OPT24 / 1000 * 1.015, f"exact optimum {OPT24 / 1000:.1f}", fontsize=9)
+ax.axhline(CLK24 / 1000, color=GREY, lw=1.0, ls=":")
+ax.set_ylim(-10, OPT24 / 1000 * 1.08)
+ax.set_xlabel("training days seen"); ax.set_ylabel("greedy policy profit on 2024 (k EUR)")
 ax.legend(loc="upper right", fontsize=8.5)
-finish(fig, ax, "From scratch: nothing. From the clock rule: little more",
-       "Greedy profit on 2019 during training, median of 3 seeds; dotted line = clock rule",
+finish(fig, ax, "From scratch or from the clock rule, every run stalls near 66%",
+       "Greedy profit on 2024 during training, median of 3 seeds; dotted line = clock rule",
        os.path.join(IMG, "ch06_fig_04.png"))
 
 with open(os.path.join(OUT, "ch06_results.json"), "w") as f:
-    json.dump({k: {kk: vv for kk, vv in v.items() if kk in ("y2019", "y2020")} for k, v in summary.items()}, f)
+    json.dump({k: {kk: vv for kk, vv in v.items() if kk in ("y2024", "y2025")} for k, v in summary.items()}, f)
 print(f"\ntotal runtime {time.time() - T0:.0f} s")
