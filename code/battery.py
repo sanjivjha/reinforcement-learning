@@ -1,4 +1,4 @@
-"""The grid battery: single source of truth for the running example of 'Trial, Error, Reward'.
+"""The grid battery: single source of truth for the running example of 'Reinforcement Learning: Trial, Error, Reward'.
 
 Every chapter imports from here. Do not copy these constants into chapter scripts.
 

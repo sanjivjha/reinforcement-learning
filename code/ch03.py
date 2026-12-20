@@ -1,5 +1,5 @@
 """Chapter 3. Values and the Bellman equation.
-Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 3 and draws Figures 3.1 to 3.4.
+Companion code for 'Reinforcement Learning: Trial, Error, Reward'. Recomputes every number in Chapter 3 and draws Figures 3.1 to 3.4.
 Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 5 seconds on a laptop CPU."""
 import os

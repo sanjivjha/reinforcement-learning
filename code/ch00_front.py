@@ -1,4 +1,4 @@
-"""Front and back matter figures for 'Trial, Error, Reward'.
+"""Front and back matter figures for 'Reinforcement Learning: Trial, Error, Reward'.
 Draws the chapter map in Start here (images/start_fig_01.png) and the back-cover chart (images/backcover.png).
 The back-cover chart reads code/out/ch05..ch08_results.json, written by code/ch05.py to code/ch08.py.
 Run:  python code/ch00_front.py"""
@@ -65,7 +65,7 @@ mean = lambda k: sum(res[k]["y2024"]) / len(res[k]["y2024"]) / OPT24
 rows = [("Clock rule", c8["clock"], GREY), ("Tabular Q-learning", sum(c8["q"]) / 10, BLUE),
         ("Tabular Monte Carlo", sum(c8["mc"]) / 10, BLUE), ("Actor-critic, warm start", mean("actor-critic (GAE), warm start"), BLUE),
         ("Soft actor-critic", mean("SAC, continuous actions"), BLUE), ("DQN", mean("DQN"), BLUE),
-        ("Double DQN", mean("Double DQN"), BLUE), ("PPO", mean("PPO, 128 days per iteration"), BLUE),
+        ("Double DQN", mean("Double DQN"), BLUE), ("PPO", sum(c8["ppo128"]) / 10, BLUE),
         ("Exact planner, prices known", 1.0, INK)]
 rows.sort(key=lambda r: r[1])
 fig, ax = new_fig(h=4.4)

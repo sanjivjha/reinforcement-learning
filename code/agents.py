@@ -1,4 +1,4 @@
-"""Lean deep RL agents for Chapters 5 to 7 of 'Trial, Error, Reward' (PyTorch, CPU).
+"""Lean deep RL agents for Chapters 5 to 7 of 'Reinforcement Learning: Trial, Error, Reward' (PyTorch, CPU).
 
 Each agent is written out in full, in the order the chapter teaches it, and trains on the vectorized
 battery (vecbattery.VecDays: the same features and rewards as BatteryEnv(obs="features")).

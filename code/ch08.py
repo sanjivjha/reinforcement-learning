@@ -1,5 +1,5 @@
 """Chapter 8. RL in practice.
-Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 8 and draws Figures 8.1 to 8.3.
+Companion code for 'Reinforcement Learning: Trial, Error, Reward'. Recomputes every number in Chapter 8 and draws Figures 8.1 to 8.3.
 Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 3 minutes on a 2-core laptop CPU. Reads code/out/ch05..ch07_results.json if present
 (written by ch05.py to ch07.py) to place the three-seed deep agents on Figures 8.1 and 8.3."""

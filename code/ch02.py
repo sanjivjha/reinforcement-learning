@@ -1,5 +1,5 @@
 """Chapter 2. Bandits: learning which choice pays.
-Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 2 and draws Figures 2.1 to 2.3.
+Companion code for 'Reinforcement Learning: Trial, Error, Reward'. Recomputes every number in Chapter 2 and draws Figures 2.1 to 2.3.
 Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 20 seconds on a laptop CPU."""
 import os

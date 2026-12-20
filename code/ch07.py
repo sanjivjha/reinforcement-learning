@@ -1,5 +1,5 @@
 """Chapter 7. PPO and trust regions.
-Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 7 and draws Figures 7.1 to 7.3.
+Companion code for 'Reinforcement Learning: Trial, Error, Reward'. Recomputes every number in Chapter 7 and draws Figures 7.1 to 7.3.
 Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 4 minutes on a 2-core laptop CPU (15 short training runs in two processes)."""
 import os

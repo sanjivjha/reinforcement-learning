@@ -1,4 +1,4 @@
-"""Vectorized battery for Chapters 5 to 8 of 'Trial, Error, Reward'.
+"""Vectorized battery for Chapters 5 to 8 of 'Reinforcement Learning: Trial, Error, Reward'.
 
 The same physics and the same six features as battery.BatteryEnv(obs="features"), but many days are
 stepped at once with numpy, so a deep RL agent trains in seconds on a laptop CPU instead of minutes.

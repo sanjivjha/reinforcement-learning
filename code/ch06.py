@@ -1,5 +1,5 @@
 """Chapter 6. Policy gradients.
-Companion code for 'Trial, Error, Reward'. Recomputes every number in Chapter 6 and draws Figures 6.1 to 6.4.
+Companion code for 'Reinforcement Learning: Trial, Error, Reward'. Recomputes every number in Chapter 6 and draws Figures 6.1 to 6.4.
 Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py first).
 Runs in about 2 minutes on a 2-core laptop CPU (15 short training runs in two processes)."""
 import os
