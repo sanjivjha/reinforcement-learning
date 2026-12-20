@@ -1,6 +1,6 @@
 """Fast tabular learners for Chapter 8 (the Chapter 4 agents, re-run with 10 seeds, and offline RL).
 
-learn() reproduces spec_numbers.learn exactly (same random-number calls, same updates) but looks up
+learn() reproduces ch04.learn exactly (same random-number calls, same updates) but looks up
 precomputed rewards instead of calling battery.step_reward, so one 50,000-episode run takes about 2 s.
 State: (charge level 0/1/2, hour, day-rank bin of 4), 288 states, as BatteryEnv(obs="tabular", bins="day").
 """

@@ -165,7 +165,7 @@ ax.axhline(OPT24 / 1000, color=INK, lw=1.2, ls="--"); ax.text(500, OPT24 / 1000 
 ax.axhline(CLK24 / 1000, color=GREY, lw=1.0, ls=":")
 ax.set_ylim(-10, OPT24 / 1000 * 1.08)
 ax.set_xlabel("training days seen"); ax.set_ylabel("greedy policy profit on 2024 (k EUR)")
-ax.legend(loc="upper right", fontsize=8.5)
+ax.legend(loc="lower right", fontsize=8.5)
 finish(fig, ax, "From scratch or from the clock rule, every run stalls near 66%",
        "Greedy profit on 2024 during training, median of 3 seeds; dotted line = clock rule",
        os.path.join(IMG, "ch06_fig_04.png"))

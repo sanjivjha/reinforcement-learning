@@ -57,7 +57,7 @@ print(f"    check: plain mean {R[0, :3].mean():.2f}; ratio to the arm's year mea
 
 # ---------------------------------------------------------------- 2.2-2.4 the four strategies
 def run_bandit(kind, seed, eps=0.1, c=400.0, sigma=500.0, m=10):
-    """Days arrive in shuffled order; each day one arm is played. Same algorithm as spec_numbers.py.
+    """Days arrive in shuffled order; each day one arm is played.
     Returns total profit, the arm played each round, and per-round regret vs arm A on the same day."""
     rng = np.random.default_rng(seed)
     order = rng.permutation(B.ND_TRAIN)

@@ -4,8 +4,7 @@ Data: SMARD (Bundesnetzagentur), DE_LU day-ahead prices (run code/get_data.py fi
 Tabular Monte Carlo, SARSA, Q-learning and 6-step Q-learning on the 288-state battery table
 (level, hour, rank of the hour's price within its day in 4 bins), 50,000 random 2024 days per run, 3 seeds,
 each with a constant step and with a decaying (averaging) step.
-The learning code is the reference implementation of spec_numbers.py (same random draws, same results);
-rewards are looked up from a precomputed table instead of calling step_reward each step.
+The learning code keeps the battery's reward arithmetic exactly, but rewards are looked up from a precomputed table instead of calling step_reward each step.
 Episodes are 24 steps and undiscounted (gamma = 1). Runs in about 3 to 4 minutes on a laptop CPU."""
 import os
 import sys
@@ -133,7 +132,7 @@ def learn(method, eps_n=50000, alpha=0.05, eps=0.3, seed=0, eps_end=None, n=6, c
     step: 'const' (alpha), '1/N' (plain running mean) or 'avg' (N^-0.7, an average that still forgets);
     default '1/N' for Monte Carlo and 'const' for the TD methods, the textbook settings.
     eps_end: if given, epsilon falls linearly from eps to eps_end over the run (an epsilon schedule).
-    Same random draws and arithmetic as spec_numbers.learn; Q is held in Python lists for speed,
+    Q is held in Python lists for speed,
     state index (level * 24 + hour) * NB + bin, as in BatteryEnv.
     Returns Q and visit counts N as arrays of shape (3, 24, NB, 3), and [(episode, greedy 2024 profit)]."""
     rng = np.random.default_rng(seed)
